@@ -10,19 +10,20 @@
   var statusEl = document.getElementById('status');
   var hintEl = document.getElementById('hint');
   var retryEl = document.getElementById('retry');
-  var started = false;
-  var done = false;
-  var failed = false;
-  var frameTimer = null;
+  // idle -> connecting -> loading -> ready | failed
+  var phase = 'idle';
   var watchTimer = null;
+  // Surface Retry well before the browser gives up on a frame that never paints.
+  var FRAME_DEADLINE_MS = 60000;
 
-  function hideLoading() {
-    if (done || failed) return;
-    done = true;
+  function markReady() {
+    if (phase === 'ready' || phase === 'failed') return;
+    phase = 'ready';
+    if (statusEl) statusEl.textContent = 'Blooket Play loaded.';
     loading.classList.add('done');
     loading.setAttribute('aria-hidden', 'true');
     setTimeout(function () {
-      if (!failed) loading.hidden = true;
+      if (phase === 'ready') loading.hidden = true;
     }, 400);
   }
 
@@ -31,10 +32,8 @@
   }
 
   function fail(err) {
-    if (failed) return;
-    failed = true;
-    done = false;
-    if (frameTimer) clearTimeout(frameTimer);
+    if (phase === 'failed') return;
+    phase = 'failed';
     if (watchTimer) clearInterval(watchTimer);
     console.error('Scramjet failed to load:', err);
     loading.hidden = false;
@@ -48,49 +47,45 @@
     if (retryEl) retryEl.hidden = false;
   }
 
-  function frameHasContent() {
+  // One read of the proxied document, shared by the watcher and frame load.
+  function readFrame() {
     var doc;
     try {
       doc = frameEl.contentDocument;
     } catch (e) {
-      return false;
+      return 'unknown';
     }
-    if (!doc || !doc.body) return false;
+    if (!doc || !doc.body) return 'blank';
     var text = (doc.body.innerText || '').replace(/\s+/g, ' ').trim();
-    if (!text || text.length < 12) return false;
+    if (isProxyError(text)) return 'error';
+    if (!text || text.length < 12) return 'blank';
     // Do not uncover the splash on Scramjet's own "starting" shell.
-    if (/^(starting|loading)\b/i.test(text) && text.length < 80) return false;
-    return true;
+    if (/^(starting|loading)\b/i.test(text) && text.length < 80) return 'blank';
+    return 'content';
   }
 
   function checkFrame() {
-    if (failed || done) return;
-    var doc;
-    try {
-      doc = frameEl.contentDocument;
-    } catch (e) {
-      return;
-    }
-    if (!doc || !doc.body) return;
-    var text = (doc.body.innerText || '').replace(/\s+/g, ' ').trim();
-    if (isProxyError(text)) {
+    if (phase !== 'loading') return;
+    var state = readFrame();
+    if (state === 'content') {
+      markReady();
+    } else if (state === 'error') {
       fail(new Error('The proxy returned an error page.'));
-      return;
     }
-    if (frameHasContent()) hideLoading();
   }
 
   function watchFrame() {
     var startedAt = Date.now();
     if (watchTimer) clearInterval(watchTimer);
     watchTimer = setInterval(function () {
-      if (failed || done) {
+      if (phase !== 'loading') {
         clearInterval(watchTimer);
         watchTimer = null;
         return;
       }
       checkFrame();
-      if (!done && !failed && Date.now() - startedAt > 120000) {
+      if (phase !== 'loading') return;
+      if (Date.now() - startedAt > FRAME_DEADLINE_MS) {
         fail(new Error('The proxied page did not finish loading.'));
       }
     }, 750);
@@ -106,8 +101,7 @@
   });
 
   frameEl.addEventListener('load', function () {
-    if (!started || failed) return;
-    if (frameTimer) clearTimeout(frameTimer);
+    if (phase !== 'loading') return;
     // Give the proxied app a moment to render before deciding whether it is blank.
     setTimeout(checkFrame, 300);
   });
@@ -115,47 +109,42 @@
   // Warm the relay connection before Scramjet opens its transport. On a cold
   // page load Chromium can otherwise race the first Wisp DNS lookup and report
   // ERR_NAME_NOT_RESOLVED before the resolver has an answer; the next attempt
-  // succeeds. A short WebSocket open/close makes the first proxied request
-  // reliable and fails fast when the relay is genuinely unavailable.
+  // succeeds. This is a best-effort handshake: it reports whether the relay
+  // answered, and a refusal or slow resolver never blocks the load, because the
+  // transport may still connect and the frame watcher reports real failures.
   function preflightRelay() {
-    return new Promise(function (resolve, reject) {
+    return new Promise(function (resolve) {
       var wisp = window.WISP_URL;
       if (!wisp) {
-        reject(new Error('No Wisp relay is configured.'));
+        resolve(false);
         return;
       }
       var settled = false;
       var ws;
-      var timer = setTimeout(function () {
-        if (settled) return;
-        settled = true;
-        try { ws.close(); } catch (e) { /* ignore */ }
-        reject(new Error('The Wisp relay did not answer in time.'));
-      }, 10000);
-      function finish(err) {
+      var timer = setTimeout(function () { finish(false); }, 10000);
+      function finish(ok) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         try { ws.close(); } catch (e) { /* ignore */ }
-        if (err) reject(err);
-        else resolve();
+        resolve(!!ok);
       }
       try {
         ws = new WebSocket(wisp);
       } catch (e) {
-        finish(new Error('The Wisp relay URL is invalid.'));
+        finish(false);
         return;
       }
-      ws.addEventListener('open', function () { finish(); }, { once: true });
-      ws.addEventListener('error', function () {
-        finish(new Error('The Wisp relay is not reachable.'));
-      }, { once: true });
+      ws.addEventListener('open', function () { finish(true); }, { once: true });
+      ws.addEventListener('error', function () { finish(false); }, { once: true });
     });
   }
 
-  // On a first visit (or after a service-worker update) the frame must not be
-  // created until the new worker is active; otherwise its route table is empty
-  // and the frame request falls through to the static host as a 404.
+  // initBootstrap() registers sw.js again and waits for it to activate, but it
+  // can return the active worker before this page is controlled by it. A frame
+  // inherits control at navigation, so creating it early leaves an empty route
+  // table and the request falls through to the static host as a 404. Wait for
+  // control (and for the controller ack below) before any frame request.
   async function primeWorker() {
     if (!('serviceWorker' in navigator)) {
       throw new Error('This browser does not support service workers.');
@@ -228,7 +217,11 @@
   (async function start() {
     try {
       statusEl.textContent = 'Connecting to the proxy relay\u2026';
-      await preflightRelay();
+      if (!(await preflightRelay())) {
+        // A throttle or slow resolver must not abort a load the transport can
+        // still complete; the frame watcher reports a relay that is really down.
+        console.warn('The relay preflight did not succeed; continuing anyway.');
+      }
       await primeWorker();
       var controller = await initBootstrap();
       var base = new URL('.', location.href).pathname;
@@ -238,9 +231,9 @@
       var frame = controller.createFrame(frameEl, {
         plugins: [new $scramjetUtils.HttpCachePlugin()]
       });
+      phase = 'loading';
       watchFrame();
       statusEl.textContent = 'Loading Blooket Play\u2026';
-      started = true;
       await frame.go(TARGET);
     } catch (err) {
       fail(err);

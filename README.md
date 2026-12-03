@@ -7,10 +7,10 @@ A static GitHub Pages page that loads [Blooket Play](https://clients-blooket.x-n
 ## How it works
 
 1. `index.html` loads `config.js`, `bootstrap-init.js`, and `app.js`.
-2. `app.js` registers `sw.js`, waits until the worker is active and controlling the page, then calls `initBootstrap()`.
-3. It sets the project-scoped frame prefix and waits for the worker to acknowledge the controller registration.
+2. `app.js` warms the Wisp relay (best effort), registers `sw.js`, waits until the worker is active and controlling the page, then calls `initBootstrap()`.
+3. It sets the frame prefix derived from the page's base path and waits for the worker to acknowledge the controller registration.
 4. Only then does it create the frame and navigate it to `https://clients-blooket.x-network.lol/play`.
-5. `sw.js` intercepts requests under `/blooket-play/~/sj/` and routes them through Scramjet.
+5. `sw.js` intercepts requests under that prefix (`<base>/~/sj/`, e.g. `/blooket-play/~/sj/` on a project page) and routes them through Scramjet.
 6. Network traffic goes over the Wisp WebSocket configured in `config.js`.
 
 The frame prefix is derived from the page's base path at runtime, so the same files work at a GitHub Pages project path without hardcoding the repository name.
