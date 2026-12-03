@@ -112,6 +112,47 @@
     setTimeout(checkFrame, 300);
   });
 
+  // Warm the relay connection before Scramjet opens its transport. On a cold
+  // page load Chromium can otherwise race the first Wisp DNS lookup and report
+  // ERR_NAME_NOT_RESOLVED before the resolver has an answer; the next attempt
+  // succeeds. A short WebSocket open/close makes the first proxied request
+  // reliable and fails fast when the relay is genuinely unavailable.
+  function preflightRelay() {
+    return new Promise(function (resolve, reject) {
+      var wisp = window.WISP_URL;
+      if (!wisp) {
+        reject(new Error('No Wisp relay is configured.'));
+        return;
+      }
+      var settled = false;
+      var ws;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        try { ws.close(); } catch (e) { /* ignore */ }
+        reject(new Error('The Wisp relay did not answer in time.'));
+      }, 10000);
+      function finish(err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { ws.close(); } catch (e) { /* ignore */ }
+        if (err) reject(err);
+        else resolve();
+      }
+      try {
+        ws = new WebSocket(wisp);
+      } catch (e) {
+        finish(new Error('The Wisp relay URL is invalid.'));
+        return;
+      }
+      ws.addEventListener('open', function () { finish(); }, { once: true });
+      ws.addEventListener('error', function () {
+        finish(new Error('The Wisp relay is not reachable.'));
+      }, { once: true });
+    });
+  }
+
   // On a first visit (or after a service-worker update) the frame must not be
   // created until the new worker is active; otherwise its route table is empty
   // and the frame request falls through to the static host as a 404.
@@ -186,6 +227,8 @@
 
   (async function start() {
     try {
+      statusEl.textContent = 'Connecting to the proxy relay\u2026';
+      await preflightRelay();
       await primeWorker();
       var controller = await initBootstrap();
       var base = new URL('.', location.href).pathname;
