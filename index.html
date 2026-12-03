@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0e">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Blooket Play loaded through the Scramjet web proxy on GitHub Pages.">
+<title>Blooket Play | Scramjet proxy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230bc2cf'/%3E%3Ctext x='32' y='44' font-family='Arial,sans-serif' font-size='34' font-weight='700' text-anchor='middle' fill='%230b0b0e'%3EB%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0b0e;
+    --panel: #141419;
+    --line: rgba(255, 255, 255, 0.12);
+    --text: #f0f0f3;
+    --muted: #a6a6b0;
+    --accent: #0bc2cf;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    height: 46px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(11, 194, 207, 0.16);
+  }
+  .via {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 12px;
+  }
+  .badge {
+    padding: 2px 6px;
+    border: 1px solid rgba(231, 199, 106, 0.4);
+    border-radius: 999px;
+    color: #e7c76a;
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .open {
+    flex: 0 0 auto;
+    padding: 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .open:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.24); }
+  .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  main { position: relative; flex: 1 1 auto; min-height: 0; background: #000; }
+  iframe {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #000;
+  }
+  .loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    padding: 24px;
+    background: var(--bg);
+    transition: opacity 0.35s ease;
+    text-align: center;
+  }
+  .loading.done { opacity: 0; pointer-events: none; }
+  .loading[hidden] { display: none; }
+  .spinner {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgba(255, 255, 255, 0.14);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .loading p { margin: 0; color: var(--muted); font-size: 13px; }
+  .hint { max-width: 46ch; line-height: 1.45; }
+  .hint a { color: #cfeef1; }
+  .retry {
+    padding: 8px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .retry:hover { background: rgba(255, 255, 255, 0.12); }
+  .retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .retry[hidden] { display: none; }
+  footer {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 12px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: center;
+  }
+  footer strong { color: #e7c76a; font-weight: 650; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation-duration: 2.4s; }
+    .loading { transition: none; }
+  }
+  @media (max-width: 560px) {
+    .via, .badge { display: none; }
+    header { padding: 0 10px; gap: 8px; }
+    .open { padding: 7px 9px; }
+  }
+  @media (max-width: 400px) {
+    #direct-link { font-size: 0; }
+    #direct-link::after { content: "\2197"; font-size: 14px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="dot" aria-hidden="true"></span>
+      <span>Blooket Play</span>
+      <span class="badge">Scramjet</span>
+      <span class="via">proxied client</span>
+    </div>
+    <a class="open" id="direct-link" href="https://clients-blooket.x-network.lol/play" target="_blank" rel="noopener noreferrer">
+      Open direct&nbsp;&#8599;
+    </a>
+  </header>
+
+  <main tabindex="-1">
+    <iframe
+      id="game"
+      title="Blooket Play through Scramjet"
+      allow="fullscreen; autoplay; clipboard-write"
+    ></iframe>
+    <div class="loading" id="loading" role="status" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="status">Starting Scramjet&hellip;</p>
+      <p class="hint" id="hint" hidden></p>
+      <noscript>
+        <style>.spinner { display: none; }</style>
+        <p class="hint">JavaScript is required to run the Scramjet proxy.
+          <a href="https://clients-blooket.x-network.lol/play">Open Blooket Play directly</a>.</p>
+      </noscript>
+      <button type="button" class="retry" id="retry" hidden>Retry</button>
+    </div>
+  </main>
+
+  <footer>
+    <strong>Third-party client.</strong>&nbsp;Never enter your Blooket password here &mdash; traffic is routed through X-Network and the public Wisp relay, not Blooket.
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="bootstrap-init.js"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
