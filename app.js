@@ -17,7 +17,7 @@
   var FRAME_DEADLINE_MS = 60000;
 
   var RELAY_INDEX_KEY = 'blooket-relay-index';
-  var RELAY_RETRY_KEY = 'blooket-relay-retried';
+  var RELAY_TRIES_KEY = 'blooket-relay-tries';
   var RELAY_TIMEOUT_MS = 6000;
   var chosenRelay = null;
 
@@ -26,7 +26,8 @@
     phase = 'ready';
     if (statusEl) statusEl.textContent = 'Blooket Play loaded.';
     try {
-      sessionStorage.removeItem(RELAY_RETRY_KEY);
+      sessionStorage.removeItem(RELAY_TRIES_KEY);
+      sessionStorage.removeItem(RELAY_INDEX_KEY);
     } catch (e) {
       /* private mode */
     }
@@ -76,13 +77,20 @@
     return url.replace(/^wss?:\/\//, '').replace(/\/.*$/, '');
   }
 
-  // Remember which relay answered so a reload can try the next one.
+  // Walk the relay list one reload at a time. A single boolean would strand
+  // the page on the second bad relay even when a later one works.
   function retryWithNextRelay() {
     var list = Array.isArray(window.WISP_URLS) ? window.WISP_URLS : [];
     if (list.length < 2) return false;
+    var tries = 0;
     try {
-      if (sessionStorage.getItem(RELAY_RETRY_KEY) === '1') return false;
-      sessionStorage.setItem(RELAY_RETRY_KEY, '1');
+      tries = parseInt(sessionStorage.getItem(RELAY_TRIES_KEY) || '0', 10) || 0;
+    } catch (e) {
+      tries = 0;
+    }
+    if (tries >= list.length - 1) return false;
+    try {
+      sessionStorage.setItem(RELAY_TRIES_KEY, String(tries + 1));
       var index = list.indexOf(chosenRelay);
       sessionStorage.setItem(RELAY_INDEX_KEY, String((index + 1) % list.length));
       return true;
