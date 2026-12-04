@@ -16,10 +16,20 @@
   // Surface Retry well before the browser gives up on a frame that never paints.
   var FRAME_DEADLINE_MS = 60000;
 
+  var RELAY_INDEX_KEY = 'blooket-relay-index';
+  var RELAY_RETRY_KEY = 'blooket-relay-retried';
+  var RELAY_TIMEOUT_MS = 6000;
+  var chosenRelay = null;
+
   function markReady() {
     if (phase === 'ready' || phase === 'failed') return;
     phase = 'ready';
     if (statusEl) statusEl.textContent = 'Blooket Play loaded.';
+    try {
+      sessionStorage.removeItem(RELAY_RETRY_KEY);
+    } catch (e) {
+      /* private mode */
+    }
     loading.classList.add('done');
     loading.setAttribute('aria-hidden', 'true');
     setTimeout(function () {
@@ -40,11 +50,45 @@
     loading.classList.remove('done');
     loading.setAttribute('aria-hidden', 'false');
     if (statusEl) statusEl.textContent = 'Scramjet could not load Blooket Play.';
+    if (retryWithNextRelay()) {
+      if (hintEl) {
+        hintEl.textContent =
+          'The relay ' + relayHost(chosenRelay) + ' did not answer. Retrying with another relay\u2026';
+        hintEl.hidden = false;
+      }
+      setTimeout(function () {
+        location.reload();
+      }, 900);
+      return;
+    }
     if (hintEl) {
-      hintEl.innerHTML = 'The public relay may be busy. Try again, or use <strong>Open direct&nbsp;&#8599;</strong> above.';
+      var host = chosenRelay ? relayHost(chosenRelay) : 'relay';
+      hintEl.innerHTML =
+        'The public relay ' + host +
+        ' may be busy. Try again, or use <strong>Open direct&nbsp;&#8599;</strong> above.';
       hintEl.hidden = false;
     }
     if (retryEl) retryEl.hidden = false;
+  }
+
+  function relayHost(url) {
+    if (!url) return 'relay';
+    return url.replace(/^wss?:\/\//, '').replace(/\/.*$/, '');
+  }
+
+  // Remember which relay answered so a reload can try the next one.
+  function retryWithNextRelay() {
+    var list = Array.isArray(window.WISP_URLS) ? window.WISP_URLS : [];
+    if (list.length < 2) return false;
+    try {
+      if (sessionStorage.getItem(RELAY_RETRY_KEY) === '1') return false;
+      sessionStorage.setItem(RELAY_RETRY_KEY, '1');
+      var index = list.indexOf(chosenRelay);
+      sessionStorage.setItem(RELAY_INDEX_KEY, String((index + 1) % list.length));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   // One read of the proxied document, shared by the watcher and frame load.
@@ -106,22 +150,18 @@
     setTimeout(checkFrame, 300);
   });
 
-  // Warm the relay connection before Scramjet opens its transport. On a cold
-  // page load Chromium can otherwise race the first Wisp DNS lookup and report
-  // ERR_NAME_NOT_RESOLVED before the resolver has an answer; the next attempt
-  // succeeds. This is a best-effort handshake: it reports whether the relay
-  // answered, and a refusal or slow resolver never blocks the load, because the
-  // transport may still connect and the frame watcher reports real failures.
-  function preflightRelay() {
+  // Pick a working relay before Scramjet builds its transport. The old build
+  // used one hard-coded public relay, so a single busy or blocked host left the
+  // page stuck on "the public relay may be busy". Now every relay in config.js
+  // is probed with a real WebSocket connect and the first one that answers is
+  // used; the choice is remembered for the tab and for the next visit. A
+  // refusal does not abort the load: the transport may still connect and the
+  // frame watcher reports a relay that is really down.
+  function probeRelay(url) {
     return new Promise(function (resolve) {
-      var wisp = window.WISP_URL;
-      if (!wisp) {
-        resolve(false);
-        return;
-      }
       var settled = false;
       var ws;
-      var timer = setTimeout(function () { finish(false); }, 10000);
+      var timer = setTimeout(function () { finish(false); }, RELAY_TIMEOUT_MS);
       function finish(ok) {
         if (settled) return;
         settled = true;
@@ -130,14 +170,33 @@
         resolve(!!ok);
       }
       try {
-        ws = new WebSocket(wisp);
+        ws = new WebSocket(url);
       } catch (e) {
         finish(false);
         return;
       }
       ws.addEventListener('open', function () { finish(true); }, { once: true });
       ws.addEventListener('error', function () { finish(false); }, { once: true });
+      ws.addEventListener('close', function () { finish(false); }, { once: true });
     });
+  }
+
+  async function chooseRelay() {
+    var list = Array.isArray(window.WISP_URLS) && window.WISP_URLS.length
+      ? window.WISP_URLS.slice()
+      : (window.WISP_URL ? [window.WISP_URL] : []);
+    if (!list.length) return null;
+    var start = 0;
+    try {
+      start = parseInt(sessionStorage.getItem(RELAY_INDEX_KEY) || '0', 10) || 0;
+    } catch (e) {
+      start = 0;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var url = list[(start + i) % list.length];
+      if (await probeRelay(url)) return url;
+    }
+    return null;
   }
 
   // initBootstrap() registers sw.js again and waits for it to activate, but it
@@ -217,10 +276,15 @@
   (async function start() {
     try {
       statusEl.textContent = 'Connecting to the proxy relay\u2026';
-      if (!(await preflightRelay())) {
+      chosenRelay = await chooseRelay();
+      if (chosenRelay) {
+        window.WISP_URL = chosenRelay;
+        console.info('Using Wisp relay ' + chosenRelay);
+      } else {
         // A throttle or slow resolver must not abort a load the transport can
         // still complete; the frame watcher reports a relay that is really down.
-        console.warn('The relay preflight did not succeed; continuing anyway.');
+        chosenRelay = window.WISP_URL;
+        console.warn('No relay answered the preflight; trying ' + chosenRelay + ' anyway.');
       }
       await primeWorker();
       var controller = await initBootstrap();

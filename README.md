@@ -17,13 +17,16 @@ The frame prefix is derived from the page's base path at runtime, so the same fi
 
 ## Proxy relay
 
-GitHub Pages is static and cannot open the Wisp WebSocket itself. `config.js` points at:
+GitHub Pages is static and cannot open the Wisp WebSocket itself. `config.js` lists public relays:
 
 ```text
+wss://wisp.mercurywork.shop/
 wss://admin.proxy.hydrovolter.com/scramjet/wisp/
 ```
 
-That is a public relay, not a service this repository controls. It may rate-limit, change, or disappear. If it is busy, the page shows a Retry state and the direct link stays available. To use a different relay, change `window.WISP_URL` in `config.js` and redeploy.
+These are public relays, not services this repository controls. They may rate-limit, change, or disappear.
+
+On startup `app.js` probes each relay with a real WebSocket connect and points Scramjet at the first one that answers. If the page still fails to load, it retries once with the next relay before showing the error, which is why a single busy relay no longer produces a dead page. The selected relay is remembered for the tab, and the error text names the host that failed. To use a different relay, add it to `window.WISP_URLS` in `config.js` and redeploy.
 
 ## Third-party warning
 
