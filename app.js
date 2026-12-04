@@ -149,6 +149,19 @@
   }
 
   retryEl.addEventListener('click', function () {
+    // A manual retry gets a fresh walk: clear the attempt count and start
+    // probing after the relay that just failed, so pressing Retry can move
+    // past a relay that stays down instead of reloading onto it forever.
+    try {
+      sessionStorage.removeItem(RELAY_TRIES_KEY);
+      var list = Array.isArray(window.WISP_URLS) ? window.WISP_URLS : [];
+      if (list.length > 1 && chosenRelay) {
+        var index = list.indexOf(chosenRelay);
+        sessionStorage.setItem(RELAY_INDEX_KEY, String((index + 1) % list.length));
+      }
+    } catch (e) {
+      /* private mode */
+    }
     location.reload();
   });
 
