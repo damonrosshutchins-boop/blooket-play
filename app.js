@@ -192,9 +192,13 @@
     } catch (e) {
       start = 0;
     }
-    for (var i = 0; i < list.length; i++) {
-      var url = list[(start + i) % list.length];
-      if (await probeRelay(url)) return url;
+    // Probe the whole list at once, then take the first answer in preference
+    // order. Sequential probes would add the timeout of every dead relay to a
+    // cold load, which is exactly the slow path this is meant to avoid.
+    var ordered = list.map(function (_, i) { return list[(start + i) % list.length]; });
+    var results = await Promise.all(ordered.map(probeRelay));
+    for (var i = 0; i < ordered.length; i++) {
+      if (results[i]) return ordered[i];
     }
     return null;
   }

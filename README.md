@@ -21,12 +21,14 @@ GitHub Pages is static and cannot open the Wisp WebSocket itself. `config.js` li
 
 ```text
 wss://wisp.mercurywork.shop/
+wss://wisp.freewisp.org/
+wss://mci-wisp-node.sparkpowered.org/
 wss://admin.proxy.hydrovolter.com/scramjet/wisp/
 ```
 
 These are public relays, not services this repository controls. They may rate-limit, change, or disappear.
 
-On startup `app.js` probes each relay with a real WebSocket connect and points Scramjet at the first one that answers. If the page still fails to load, it retries once with the next relay before showing the error, which is why a single busy relay no longer produces a dead page. The selected relay is remembered for the tab, and the error text names the host that failed. To use a different relay, add it to `window.WISP_URLS` in `config.js` and redeploy.
+On startup `app.js` probes all of them at once with a real WebSocket connect and points Scramjet at the first one in list order that answers. If the page still fails to load, it retries once with the next relay before showing the error, which is why a single busy relay no longer produces a dead page. The selected relay is remembered for the tab, and the error text names the host that failed. To use a different relay, add it to `window.WISP_URLS` in `config.js` and redeploy.
 
 ## Third-party warning
 
