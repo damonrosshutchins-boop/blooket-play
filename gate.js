@@ -15,7 +15,7 @@
   var STORAGE_KEY = unlockKeyEl ? unlockKeyEl.content : 'blooket-play-unlocked';
   var ITERATIONS = 600000;
   var SALT = '9f1804968cc8621a71b9bb67c662cc5e';
-  var HASH = 'a7461a42d88aa1563cf7471b2553713be4bf68c8939235816475ffa94cab0cb0';
+  var HASH = 'c5c36ac9aa786147635a3f0ce91b0861eefa6ccf7366e58b29bb5c41b0a560cc';
 
   var gate = document.getElementById('gate');
   var site = document.getElementById('site');
